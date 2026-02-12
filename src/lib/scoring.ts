@@ -1,8 +1,6 @@
-import { ProfileType, Profile } from '../types';
-import { profiles } from '../data/profiles';
-import { questions } from '../data/questions';
+import { ProfileType, Profile, Question } from '../types';
 
-export function calculateScores(answers: Record<number, string>): Record<ProfileType, number> {
+export function calculateScores(answers: Record<number, string>, questions: Question[]): Record<ProfileType, number> {
   const scores: Record<ProfileType, number> = {
     theory: 0,
     practical: 0,
@@ -22,17 +20,17 @@ export function calculateScores(answers: Record<number, string>): Record<Profile
 
     // Add 1 point to each profile type associated with this answer
     answer.profiles.forEach(profileType => {
-      scores[profileType] += 1;
+      scores[profileType as ProfileType] += 1;
     });
   });
 
   return scores;
 }
 
-export function determineProfile(scores: Record<ProfileType, number>): Profile {
+export function determineProfile(scores: Record<ProfileType, number>, profiles: Profile[]): Profile {
   // Calculate match score for each profile
   const profileScores = profiles.map(profile => {
-    const matchScore = profile.types.reduce((sum, type) => sum + scores[type], 0);
+    const matchScore = profile.types.reduce((sum, type) => sum + scores[type as ProfileType], 0);
     return { profile, matchScore };
   });
 

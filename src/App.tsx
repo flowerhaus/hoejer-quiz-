@@ -1,23 +1,43 @@
-import { useState } from 'react';
-import { UserData, ProfileType, Profile } from './types';
-import { questions } from './data/questions';
+import { useState, useEffect } from 'react';
+import { UserData, ProfileType, Profile, Question } from './types';
+import { questions as fallbackQuestions } from './data/questions';
+import { profiles as fallbackProfiles } from './data/profiles';
 import { calculateScores, determineProfile } from './lib/scoring';
-import { saveQuizResult } from './lib/supabase';
+import { saveQuizResult, fetchQuestions, fetchProfiles } from './lib/supabase';
 import WelcomeScreen from './components/WelcomeScreen';
 import ProfileForm from './components/ProfileForm';
-import Question from './components/Question';
+import QuestionComponent from './components/Question';
 import ProgressBar from './components/ProgressBar';
 import Result from './components/Result';
 
-type Screen = 'welcome' | 'profile' | 'quiz' | 'result';
+type Screen = 'loading' | 'welcome' | 'profile' | 'quiz' | 'result';
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('welcome');
+  const [screen, setScreen] = useState<Screen>('loading');
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [userData, setUserData] = useState<UserData>({ name: '', age: '', email: '' });
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [resultProfile, setResultProfile] = useState<Profile | null>(null);
   const [scores, setScores] = useState<Record<ProfileType, number> | null>(null);
+
+  // Load questions and profiles on mount
+  useEffect(() => {
+    async function loadContent() {
+      const [loadedQuestions, loadedProfiles] = await Promise.all([
+        fetchQuestions(),
+        fetchProfiles()
+      ]);
+
+      // Use loaded data or fall back to static data
+      setQuestions(loadedQuestions.length > 0 ? loadedQuestions : fallbackQuestions);
+      setProfiles(loadedProfiles.length > 0 ? loadedProfiles : fallbackProfiles);
+      setScreen('welcome');
+    }
+
+    loadContent();
+  }, []);
 
   const handleRestart = () => {
     setScreen('welcome');
@@ -27,6 +47,17 @@ export default function App() {
     setResultProfile(null);
     setScores(null);
   };
+
+  if (screen === 'loading') {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-hoejer-cream to-white flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-4xl mb-4">🌿</div>
+          <p className="text-gray-600">Indlæser quiz...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (screen === 'welcome') {
     return <WelcomeScreen onStart={() => setScreen('profile')} />;
@@ -43,7 +74,7 @@ export default function App() {
     );
   }
 
-  if (screen === 'quiz') {
+  if (screen === 'quiz' && questions.length > 0) {
     const handleAnswer = (answerId: string) => {
       const newAnswers = { ...answers, [questions[currentQuestion].id]: answerId };
       setAnswers(newAnswers);
@@ -54,8 +85,8 @@ export default function App() {
         }, 300);
       } else {
         // Calculate results
-        const calculatedScores = calculateScores(newAnswers);
-        const profile = determineProfile(calculatedScores);
+        const calculatedScores = calculateScores(newAnswers, questions);
+        const profile = determineProfile(calculatedScores, profiles);
         setScores(calculatedScores);
         setResultProfile(profile);
         setScreen('result');
@@ -81,7 +112,7 @@ export default function App() {
               current={currentQuestion + 1}
               total={questions.length}
             />
-            <Question
+            <QuestionComponent
               question={questions[currentQuestion]}
               selectedAnswer={answers[questions[currentQuestion].id]}
               onAnswer={handleAnswer}
